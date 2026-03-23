@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seleção de Ingressos</title>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #f8f8f8;
+        }
+
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.1);
+            width: 400px;
+        }
+
+        h2 {
+            text-align: center;
+        }
+
+        .ticket-type {
+            margin-bottom: 15px;
+        }
+
+        .ticket-type h3 {
+            margin: 0;
+        }
+
+        .ticket-counter {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 10px;
+        }
+
+        .counter {
+            display: flex;
+            align-items: center;
+        }
+
+        .counter button {
+            background-color: #4b2354;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            font-size: 16px;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+
+        .counter button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        .total {
+            text-align: right;
+            font-weight: bold;
+            margin-top: 15px;
+            font-size: 18px;
+        }
+    </style>
+    <script>
+
+        let bilhete;
+        let configPrecos;
+        document.addEventListener("DOMContentLoaded", async () => {
+            const skuPrincipal = 5324; // SKU principal
+            const idParceiro = "1600";
+
+            const headers = {
+                'Authorization': "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjkwMiwibm9tZSI6IkZMQVZJTyBLUkFVU0UiLCJ1c3VhcmlvIjo5MDIsImlkVG9rZW4iOiJyb0t6NW1tcFZEIiwibG9naW4iOiJGTEFWSU8gVVNVQVIgQURNIiwibml2ZWwiOjEwLCJ1c3VFY29tbWVyY2VDcm9zcyI6ZmFsc2UsInVzdVRpY2tJbmdyZXNzb3MiOmZhbHNlLCJpYXQiOjE3MzgwODMwNDd9.1EHUzNcC-1WGwdk9yGOfmzKNiFW_CAW-lRklu9rOSRc"
+            };
+
+            const url = 'https://testescard.limbersoftware.com.br';
+            // const url = 'http://localhost:4200';
+
+
+            try {
+                // 1. Buscar bilhete principal
+                const responseBilhete = await axios.post(
+                    `${url}/api/cross/consulta/sku`,
+                    { sku: skuPrincipal, idParceiro },
+                    { headers }
+                );
+                const bilhetePrincipal = responseBilhete.data[0];
+
+                bilhete = bilhetePrincipal;
+
+                // 2. Buscar bilhetes vinculados
+                const bilhetesVinculados = await Promise.all(
+                    bilhetePrincipal.bilhetesVinculados.map(async (bilhete) => {
+                        const response = await axios.post(
+                            `${url}/api/cross/consulta/sku`,
+                            { sku: bilhete.bilheteVinculado, idParceiro },
+                            { headers }
+                        );
+                        return response.data[0];
+                    })
+                );
+
+                console.log(bilhetesVinculados)
+
+
+                const categoriasComPreco = await Promise.all(
+                    Array.from(
+                        new Set(
+                            [
+                                ...bilhetePrincipal.categorias.flatMap((categoria) =>
+                                    categoria.receitas.map((receita) =>
+                                        JSON.stringify({
+                                            sku: skuPrincipal,
+                                            idReceita: receita.idReceita,
+                                        })
+                                    )
+                                ),
+
+                                ...bilhetesVinculados.flatMap((bilhete) =>
+                                    bilhete.categorias.flatMap((categoria) =>
+                                        categoria.receitas.map((receita) =>
+                                            JSON.stringify({
+                                                sku: bilhete.sku,
+                                                idReceita: receita.idReceita,
+                                            })
+                                        )
+                                    )
+                                ),
+                            ]
+                        )
+                    ).map(async (item) => {
+                        const { sku, idReceita } = JSON.parse(item);
+
+                        const vinculado = bilhete.bilhetesVinculados.find(v => v.bilheteVinculado === sku)
+                        console.log(vinculado)
+
+                        const responseConfig = await axios.post(
+                            `${url}/api/cross/consulta/configpreco`,
+                            {
+                                idParceiro,
+                                data: new Date().toISOString(),
+                                sku,
+                                receita: idReceita,
+                                meioVenda: "WEB",
+                            },
+                            { headers }
+                        );
+
+                        return {
+                            sku,
+                            categorias: responseConfig.data.categorias.map((categoria) => ({
+                                idCategoria: categoria.idCategoria,
+                                nomeCategoria: categoria.nomeCategoria,
+                                aPartirDe: categoria.aPartirDe,
+                                descricaoCategoria: categoria.descricaoCategoria,
+                                valorUnitario: vinculado && vinculado.desconto ? ((vinculado.desconto / 100) * categoria.valorUnitario) : categoria.valorUnitario,
+                                receitas: categoria.receitas.map((receita) => ({
+                                    idReceita: receita.idReceita,
+                                    nomeReceita: receita.nomeReceita,
+                                    idReceitaBilheteBuscaPreco: receita.idReceitaBilheteBuscaPreco,
+                                    valor: vinculado && vinculado.desconto ? ((vinculado.desconto / 100) * receita.valor) : receita.valor,
+                                    valorContribFundo: receita.valorContribFundo,
+                                })),
+                            })),
+                        };
+                    })
+                );
+
+                console.log('categoriasComPreco ', categoriasComPreco)
+
+                const resultadoFinal = categoriasComPreco.reduce((acc, item) => {
+                    const existing = acc.find((entry) => entry.sku === item.sku);
+                    if (existing) {
+                        existing.categorias.push(...item.categorias);
+                    } else {
+                        acc.push(item);
+                    }
+                    return acc;
+                }, []);
+
+
+
+                configPrecos = resultadoFinal
+
+                renderTickets(resultadoFinal);
+            } catch (error) {
+                console.error("Erro ao carregar os dados:", error);
+                document.querySelector(".container").innerHTML = `<h2>Erro ao carregar os ingressos.</h2>`;
+            }
+        });
+
+        function renderTickets(bilhetes) {
+            const container = document.querySelector(".container");
+            container.innerHTML = `<h2>Quem vai visitar?</h2>`;
+
+            let categoriasMap = new Map();
+
+            bilhetes.forEach((bilhete) => {
+                bilhete.categorias.forEach((categoria) => {
+                    if (!categoriasMap.has(categoria.idCategoria)) {
+                        categoriasMap.set(categoria.idCategoria, {
+                            idCategoria: categoria.idCategoria,
+                            nomeCategoria: categoria.nomeCategoria,
+                            valorUnitario: categoria.valorUnitario,
+                            secundarios: [],
+                        });
+                    } else {
+                        categoriasMap.get(categoria.idCategoria).secundarios.push(categoria.valorUnitario);
+                    }
+                });
+            });
+
+            categoriasMap.forEach((categoria) => {
+                container.innerHTML += `
+            <div class="ticket-category">
+                <div class="ticket-header">
+                    <span class="font-semibold">${categoria.nomeCategoria} ( R$ ${categoria.valorUnitario},00 )</span>
+                    <div class="counter">
+                        <button onclick="updateCount(this, -1, ${categoria.idCategoria})">-</button>
+                        <span style="margin: 0 10px;" class="count">0</span>
+                        <button onclick="updateCount(this, 1, ${categoria.idCategoria})">+</button>
+                    </div>
+                </div>
+                ${categoria.secundarios
+                        .map(
+                            (valor) => `
+                    <div class="ticket-secondary">
+                        (+0) BILHETE CONTROLE DE VAGAS - CENTRAL DE VENDAS
+                        <span>( R$ ${valor},00 )</span>
+                    </div>`
+                        )
+                        .join("")}
+            </div>
+        `;
+            });
+
+            container.innerHTML += `<p class="total">Valor Total: <strong>R$ 0,00</strong></p>`;
+        }
+
+        let totalGlobal = 0;
+        let categoriaTotalMap = new Map();
+
+        function updateCount(button, increment, idCategoria) {
+            const countElement = button.closest('.ticket-category').querySelector('.count');
+            let count = parseInt(countElement.textContent);
+
+            count += increment;
+            if (count < 0) count = 0;
+
+            countElement.textContent = count;
+
+            const bilhetesConfig = configPrecos;
+
+            let valorUnitarioCategoria = 0;
+            bilhetesConfig.forEach((skuConfig) => {
+                if (bilhete.sku === skuConfig.sku) {
+                    skuConfig.categorias.forEach((categoria) => {
+                        if (categoria.idCategoria === idCategoria) {
+                            valorUnitarioCategoria = categoria.valorUnitario;
+                        }
+                    });
+                }
+            });
+
+            const bilhetesVinculados = bilhete.bilhetesVinculados;
+
+            console.log('bilhetesVinculados ', bilhetesVinculados)
+
+            let totalValor = count * valorUnitarioCategoria;
+
+            bilhetesVinculados.forEach((vinculado) => {
+                const quantidadeVinculada = Math.floor(count / vinculado.quantidadeParaCadaVinculado) * vinculado.vinculadosPorQuantidade;
+
+                bilhetesConfig.forEach((skuConfig) => {
+                    if (skuConfig.sku === vinculado.bilheteVinculado) {
+                        skuConfig.categorias.forEach((categoria) => {
+                            if (categoria.idCategoria === idCategoria) {
+                                totalValor += quantidadeVinculada * categoria.valorUnitario;
+                            }
+                        });
+                    }
+                });
+            });
+
+            categoriaTotalMap.set(idCategoria, totalValor);
+
+            totalGlobal = 0;
+            categoriaTotalMap.forEach((valorTotal) => {
+                totalGlobal += valorTotal;
+            });
+
+            const totalElement = document.querySelector('.total strong');
+            totalElement.textContent = `R$ ${totalGlobal},00`;
+        }
+
+
+
+    </script>
+</head>
+
+<body>
+    <div class="container">
+        <h2>Carregando...</h2>
+    </div>
+</body>
+
+</html>

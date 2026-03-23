@@ -1,13 +1,12 @@
 {
-  "scripts":
-  {
+  "scripts": {
     "dev": "vite serve --host",
     "build": "vite build",
     "preview": "vite preview --host",
     "host": "vite --host"
   },
-  "dependencies":
-  {
+  "dependencies": {
+    "buffer": "^6.0.3",
     "lil-gui": "^0.16.1",
     "stats.js": "^0.17.0",
     "stylus": "^0.58.1",

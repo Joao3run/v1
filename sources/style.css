@@ -33,7 +33,7 @@ canvas {
     top: 0;
     left: 0;
     background: transparent;
-    backdrop-filter: blur(12px);
+    backdrop-filter: blur(2px);
 }
 
 body {
